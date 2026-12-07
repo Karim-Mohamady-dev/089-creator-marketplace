@@ -1,320 +1,189 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookmarkSimple, EnvelopeSimple, MagnifyingGlass, Sparkle, Star, Users, X } from '@phosphor-icons/react'
-import { LangProvider, LangSwitcher, useI18n } from './i18n'
-import { creators, formatFollowers, type Category, type Creator } from './data'
+import { useEffect, useState } from 'react'
+import { InstagramLogo } from '@phosphor-icons/react'
+import { dicts, getList, getText, loadLang, saveLang, type Lang } from './i18n'
+import { CookieBar, Faq, FinalCta, Header, LegalDialog, LeadForm, Pricing, SiteFooter, useLead } from './Shared'
 
-const CATS: ('all' | Category)[] = ['all', 'tech', 'beauty', 'food', 'travel', 'fitness', 'gaming']
+type Card = { name: string; meta: string; rate: string; photo: string }
+type Item = { title: string; text: string }
+type Stat = { value: string; label: string }
+type Quote = { quote: string; name: string; role: string; avatar: string }
 
-function Tagline() {
-  const { t } = useI18n()
-  const ref = useRef<HTMLParagraphElement>(null)
-  const [visible, setVisible] = useState(false)
+const KEY = '089-lang'
+const COOKIE = '089-cookie'
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(() => loadLang(KEY))
+  const dict = dicts[lang]
+  const t = (k: string) => getText(dict, k)
+  const list = <T,>(k: string) => getList<T>(dict, k)
+  const lead = useLead(t)
+  const [legal, setLegal] = useState<'' | 'privacy' | 'terms'>('')
+  const [cookieOpen, setCookieOpen] = useState(() => { try { return !localStorage.getItem(COOKIE) } catch { return true } })
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const ob = new IntersectionObserver(([e]) => { if (e.isIntersecting) { setVisible(true); ob.disconnect() } }, { threshold: 0.3 })
-    ob.observe(el)
-    return () => ob.disconnect()
-  }, [])
-  const words = t('tagline').split(' ')
-  return (
-    <section className="mx-auto max-w-3xl px-4 py-16 text-center">
-      <p ref={ref} className="heading-3" aria-label={t('tagline')}>
-        {words.map((w, i) => (
-          <span key={i} className="motion-base inline-block me-2" style={{ opacity: visible ? 1 : 0.3, transitionDelay: `${Math.min(i * 60, 600)}ms` }}>{w}</span>
-        ))}
-      </p>
-    </section>
-  )
-}
+    document.documentElement.lang = lang
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'
+    saveLang(KEY, lang)
+  }, [lang])
+  function closeCookie(c: string) { try { localStorage.setItem(COOKIE, c) } catch { /* ignore */ } setCookieOpen(false) }
 
-function InquiryForm({ creator, onSent }: { creator: Creator; onSent: () => void }) {
-  const { t } = useI18n()
-  const [brand, setBrand] = useState('')
-  const [email, setEmail] = useState('')
-  const [budget, setBudget] = useState('')
-  const [message, setMessage] = useState('')
-  const [errors, setErrors] = useState<Record<string, string>>({})
-  const [sent, setSent] = useState(false)
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault()
-    const errs: Record<string, string> = {}
-    if (!brand.trim()) errs.brand = t('inquiry.errRequired')
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.email = t('inquiry.errEmail')
-    if (!budget || Number(budget) < 50) errs.budget = t('inquiry.errBudget')
-    if (!message.trim()) errs.message = t('inquiry.errRequired')
-    setErrors(errs)
-    if (Object.keys(errs).length === 0) {
-      try {
-        const key = 'creatorlink-inquiries'
-        const prev = JSON.parse(localStorage.getItem(key) || '[]') as unknown[]
-        localStorage.setItem(key, JSON.stringify([...prev, { creator: creator.id, brand, email, budget, message, at: new Date().toISOString() }]))
-      } catch { /* ignore */ }
-      setSent(true)
-      onSent()
-    }
-  }
-  if (sent) return <p role="status" className="body-3 rounded-2xl bg-[#f0fdf4] p-4 text-[#15803d]">{t('inquiry.sent')}</p>
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <h3 className="heading-6">{t('inquiry.title')}</h3>
-      {([
-        { k: 'brand', v: brand, set: setBrand, type: 'text', label: t('inquiry.brand') },
-        { k: 'email', v: email, set: setEmail, type: 'email', label: t('inquiry.email') },
-        { k: 'budget', v: budget, set: setBudget, type: 'number', label: t('inquiry.budget') },
-      ] as const).map((f) => (
-        <label key={f.k} className="flex flex-col gap-2">
-          <span className="title-4">{f.label}</span>
-          <input type={f.type} value={f.v} onChange={(e) => f.set(e.target.value)}
-            className="body-3 w-full rounded-xl border border-line bg-white px-4 py-2" />
-          {errors[f.k] && <span role="alert" className="caption-2 text-[#b91c1c]">{errors[f.k]}</span>}
-        </label>
-      ))}
-      <label className="flex flex-col gap-2">
-        <span className="title-4">{t('inquiry.message')}</span>
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4}
-          className="body-3 w-full rounded-xl border border-line bg-white px-4 py-2" />
-        {errors.message && <span role="alert" className="caption-2 text-[#b91c1c]">{errors.message}</span>}
-      </label>
-      <button type="submit" className="button-md motion-hover rounded-xl bg-accent px-3 py-2 text-white active:scale-[0.98]">{t('inquiry.send')}</button>
-    </form>
-  )
-}
+  const cards = list<Card>('cards.items')
+  const stats = list<Stat>('stats.items')
+  const problems = list<Item>('problem.items')
+  const features = list<Item>('features.items')
+  const steps = list<Item>('steps.items')
+  const quotes = list<Quote>('social.items')
+  const nav = [
+    { href: '#creators', label: t('nav.product') },
+    { href: '#features', label: t('nav.features') },
+    { href: '#how', label: t('nav.how') },
+    { href: '#pricing', label: t('nav.pricing') },
+    { href: '#faq', label: t('nav.faq') },
+  ]
 
-function CreatorCard({ c, saved, onToggleSave, onOpen }: { c: Creator; saved: boolean; onToggleSave: () => void; onOpen: () => void }) {
-  const { t, lang } = useI18n()
   return (
-    <article className="motion-hover flex flex-col gap-4 rounded-2xl border border-line bg-white p-4 hover:shadow-lg">
-      <div className="flex items-start gap-4">
-        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-2xl font-semibold text-white" style={{ backgroundColor: c.color }} aria-hidden="true">
-          {c.name.split(' ').map((w) => w[0]).join('')}
-        </div>
-        <div className="min-w-0 flex-1">
-          <h3 className="title-1 truncate">{c.name}</h3>
-          <p className="caption-2 text-neutral-500">{c.handle}</p>
-          <span className="caption-4 mt-2 inline-block rounded-full bg-accent-soft px-3 py-1 text-accent">{t(`categories.${c.category}`)}</span>
-        </div>
-        <button type="button" onClick={onToggleSave} aria-pressed={saved} aria-label={t('creator.save')}
-          className="rounded-full border border-line p-2 motion-hover hover:bg-surface active:scale-[0.98]">
-          <BookmarkSimple size={20} weight={saved ? 'fill' : 'regular'} className={saved ? 'text-accent' : ''} />
-        </button>
-      </div>
-      <p className="body-6 text-neutral-600">{lang === 'ar' ? c.bioAr : c.bioEn}</p>
-      <div className="flex flex-wrap gap-2">
-        {c.topics.map((tp) => <span key={tp} className="caption-5 rounded-full bg-surface px-3 py-1">{tp}</span>)}
-      </div>
-      <div className="flex items-center gap-4 caption-2 text-neutral-600">
-        <span className="flex items-center gap-1"><Users size={16} /> {formatFollowers(c.followers, lang)} {t('creator.followers')}</span>
-        <span className="flex items-center gap-1"><Star size={16} weight="fill" className="text-amber-500" /> {c.engagement}%</span>
-      </div>
-      <div className="mt-auto flex items-center justify-between gap-2 border-t border-line pt-4">
-        <p className="body-5">{t('creator.rateFrom')} <span className="font-semibold">${c.rate}</span> {t('creator.perPost')}</p>
-        <button type="button" onClick={onOpen} className="button-sm motion-hover rounded-xl bg-ink px-3 py-2 text-white active:scale-[0.98]">{t('creator.inquire')}</button>
-      </div>
-    </article>
-  )
-}
-
-function DetailModal({ c, onClose, saved, onToggleSave }: { c: Creator; onClose: () => void; saved: boolean; onToggleSave: () => void }) {
-  const { t, lang } = useI18n()
-  const [inquirySent, setInquirySent] = useState(false)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" role="dialog" aria-modal="true" aria-label={c.name} onClick={onClose}>
-      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-6" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl text-2xl font-semibold text-white" style={{ backgroundColor: c.color }} aria-hidden="true">{c.name.split(' ').map((w) => w[0]).join('')}</div>
+    <div id="top" className="min-h-screen bg-paper text-ink">
+      <Header t={t} list={list} lang={lang} setLang={setLang} brand="Reel" nav={nav} />
+      <main>
+        <section className="border-b border-line bg-panel">
+          <div className="mx-auto grid max-w-6xl gap-12 px-5 py-16 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-24">
             <div>
-              <h2 className="heading-6">{c.name}</h2>
-              <p className="caption-2 text-neutral-500">{c.handle} · {t(`categories.${c.category}`)}</p>
+              <p className="mono text-accent">{t('hero.eyebrow')}</p>
+              <h1 className="mt-4 text-4xl leading-[1.02] sm:text-5xl lg:text-6xl">{t('hero.title')}</h1>
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">{t('hero.subtitle')}</p>
+              <div className="mt-7"><LeadForm t={t} list={list} email={lead.email} setEmail={lead.setEmail} error={lead.error} sent={lead.sent} submit={lead.submit} id="email-hero" label={t('form.button')} /></div>
+              <p className="mono mt-3 text-muted">{t('hero.proof')}</p>
+              <p className="mt-6 text-sm text-muted">{t('hero.trust')} · {t('hero.caption')}</p>
             </div>
-          </div>
-          <button type="button" onClick={onClose} aria-label={t('common.close')} className="rounded-full border border-line p-2"><X size={18} /></button>
-        </div>
-        <div className="mt-6 grid gap-4 sm:grid-cols-3">
-          <div className="rounded-2xl bg-surface p-4"><p className="caption-4 text-neutral-500">{t('creator.followers')}</p><p className="title-1 mt-1">{formatFollowers(c.followers, lang)}</p></div>
-          <div className="rounded-2xl bg-surface p-4"><p className="caption-4 text-neutral-500">{t('creator.engagement')}</p><p className="title-1 mt-1">{c.engagement}%</p></div>
-          <div className="rounded-2xl bg-surface p-4"><p className="caption-4 text-neutral-500">{t('creator.rateFrom')}</p><p className="title-1 mt-1">${c.rate}</p></div>
-        </div>
-        <h3 className="title-2 mt-6">{t('creator.about')}</h3>
-        <p className="body-3 mt-2 text-neutral-600">{lang === 'ar' ? c.bioAr : c.bioEn}</p>
-        <h3 className="title-2 mt-6">{t('creator.recentWork')}</h3>
-        <ul className="mt-2 flex flex-col gap-2">
-          {(lang === 'ar' ? c.workAr : c.workEn).map((w) => (
-            <li key={w} className="body-3 flex items-center gap-2 rounded-xl border border-line p-3"><Sparkle size={18} className="shrink-0 text-accent" />{w}</li>
-          ))}
-        </ul>
-        <p className="caption-2 mt-4 text-neutral-500">{t('creator.platforms')}: {c.platforms.join(' · ')}</p>
-        <div className="mt-6 flex gap-2">
-          <button type="button" onClick={onToggleSave} className="button-sm motion-hover rounded-xl border border-line px-3 py-2 active:scale-[0.98]">{saved ? t('creator.saved') : t('creator.save')}</button>
-        </div>
-        <div className="mt-6 border-t border-line pt-6">
-          <InquiryForm creator={c} onSent={() => setInquirySent(true)} />
-          {inquirySent && <p className="caption-2 mt-2 text-neutral-500">{t('common.demo')}</p>}
-        </div>
-      </div>
-    </div>
-  )
-}
 
-function AppInner() {
-  const { t } = useI18n()
-  const [query, setQuery] = useState('')
-  const [cat, setCat] = useState<'all' | Category>('all')
-  const [sort, setSort] = useState<'followers' | 'rate' | 'name'>('followers')
-  const [showSaved, setShowSaved] = useState(false)
-  const [savedIds, setSavedIds] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem('creatorlink-saved') || '[]') as string[] } catch { return [] }
-  })
-  const [selected, setSelected] = useState<Creator | null>(null)
-  const [loading, setLoading] = useState(true)
-  useEffect(() => { const id = setTimeout(() => setLoading(false), 500); return () => clearTimeout(id) }, [])
-  useEffect(() => { try { localStorage.setItem('creatorlink-saved', JSON.stringify(savedIds)) } catch { /* ignore */ } }, [savedIds])
-
-  const filtered = useMemo(() => {
-    let list = creators.filter((c) => (cat === 'all' || c.category === cat)
-      && (!showSaved || savedIds.includes(c.id))
-      && (!query.trim() || c.name.toLowerCase().includes(query.toLowerCase()) || c.handle.toLowerCase().includes(query.toLowerCase()) || c.topics.some((tp) => tp.toLowerCase().includes(query.toLowerCase()))))
-    if (sort === 'followers') list = [...list].sort((a, b) => b.followers - a.followers)
-    if (sort === 'rate') list = [...list].sort((a, b) => a.rate - b.rate)
-    if (sort === 'name') list = [...list].sort((a, b) => a.name.localeCompare(b.name))
-    return list
-  }, [query, cat, sort, showSaved, savedIds])
-
-  const toggleSave = (id: string) => setSavedIds((prev) => prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id])
-
-  return (
-    <div className="min-h-screen bg-white text-ink">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-4">Skip to content</a>
-      <header className="sticky top-4 z-40 mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-white/90 px-4 py-2 shadow-sm backdrop-blur">
-        <a href="#" className="title-1 font-semibold text-accent">{t('app.name')}</a>
-        <nav className="hidden items-center gap-4 md:flex" aria-label="Main">
-          <a href="#creators" className="title-4">{t('nav.creators')}</a>
-          <a href="#how" className="title-4">{t('nav.how')}</a>
-          <a href="#campaigns" className="title-4">{t('nav.campaigns')}</a>
-          <a href="#faq" className="title-4">{t('nav.faq')}</a>
-        </nav>
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={() => setShowSaved((v) => !v)} aria-pressed={showSaved} className={`button-sm motion-hover rounded-full border px-3 py-2 ${showSaved ? 'border-accent bg-accent-soft text-accent' : 'border-line'}`}>
-            {t('nav.saved')} ({savedIds.length})
-          </button>
-          <LangSwitcher />
-        </div>
-      </header>
-
-      <main id="main">
-        <section className="mx-auto max-w-3xl px-4 pt-16 pb-8 text-center sm:pt-24">
-          <p className="caption-4 rounded-full bg-accent-soft px-3 py-1 text-accent inline-block">{t('hero.proof')}</p>
-          <h1 className="heading-1 hero-gradient-light mx-auto mt-6 max-w-[680px]">{t('hero.title')}</h1>
-          <p className="body-3 mx-auto mt-6 max-w-[680px] text-neutral-600">{t('hero.subtitle')}</p>
-          <div className="mt-8 flex flex-wrap justify-center gap-4">
-            <a href="#creators" className="button-md motion-hover rounded-xl bg-accent px-3 py-2 text-white active:scale-[0.98]">{t('hero.cta')}</a>
-            <a href="#how" className="button-md motion-hover rounded-xl border border-line px-3 py-2 active:scale-[0.98]">{t('hero.ctaSecondary')}</a>
+            <div className="rounded-[var(--radius)] border border-line bg-paper p-5">
+              <div className="flex items-start gap-4">
+                <img src="/photos/hero-creator.jpg" alt={t('hero.photoAlt')} className="size-16 rounded-[var(--radius)] object-cover" loading="eager" />
+                <div className="flex-1">
+                  <p className="mono text-accent">{t('creator.label')}</p>
+                  <h2 className="mt-1 text-xl font-semibold">{t('creator.name')}</h2>
+                  <p className="mono flex items-center gap-1 text-muted"><InstagramLogo size={12} />{t('creator.handle')} · {t('creator.meta')}</p>
+                </div>
+              </div>
+              <div className="mt-4 grid grid-cols-3 gap-2 border-y border-line py-3">
+                <div><p className="mono text-muted">Followers</p><p className="text-base font-semibold">{t('creator.followers')}</p></div>
+                <div><p className="mono text-muted">Engagement</p><p className="text-base font-semibold">{t('creator.engagement')}</p></div>
+                <div className="text-end"><p className="mono text-muted">{t('creator.rateLabel')}</p><p className="text-base font-semibold text-accent">{t('creator.rate')}</p></div>
+              </div>
+              <div className="mt-3 space-y-2 text-sm">
+                <p className="text-ink/80">{t('creator.audience')}</p>
+                <p className="mono text-muted">{t('creator.past')}</p>
+              </div>
+              <div className="mt-4 flex items-center justify-between gap-3">
+                <p className="max-w-[58%] text-xs leading-snug text-muted">{t('creator.note')}</p>
+                <button className="rounded-[var(--radius)] bg-accent px-4 py-2.5 text-sm font-semibold text-onaccent">{t('creator.cta')}</button>
+              </div>
+            </div>
           </div>
         </section>
 
-        <Tagline />
-
-        <section id="creators" className="mx-auto max-w-6xl px-4 pb-16">
-          <div className="flex flex-col gap-4">
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <label className="relative flex-1">
-                <span className="sr-only">{t('search.placeholder')}</span>
-                <MagnifyingGlass size={20} className="absolute top-3 start-3 text-neutral-400" />
-                <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('search.placeholder')}
-                  className="body-3 w-full rounded-xl border border-line bg-white py-2 pe-4 ps-10" />
-              </label>
-              <select value={cat} onChange={(e) => setCat(e.target.value as 'all' | Category)} aria-label={t('search.category')} className="body-3 rounded-xl border border-line bg-white px-4 py-2">
-                {CATS.map((c) => <option key={c} value={c}>{c === 'all' ? t('search.category') : t(`categories.${c}`)}</option>)}
-              </select>
-              <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label={t('search.sort')} className="body-3 rounded-xl border border-line bg-white px-4 py-2">
-                <option value="followers">{t('search.sortFollowers')}</option>
-                <option value="rate">{t('search.sortRate')}</option>
-                <option value="name">{t('search.sortName')}</option>
-              </select>
-            </div>
-            <p className="caption-2 text-neutral-500">{filtered.length} {t('search.results')}</p>
+        <section id="creators" className="mx-auto max-w-6xl px-5 py-16">
+          <p className="mono text-accent">{t('cards.eyebrow')}</p>
+          <h2 className="mt-3 max-w-xl text-3xl sm:text-4xl">{t('cards.title')}</h2>
+          <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            {cards.map((c) => (
+              <article key={c.name} className="flex items-center gap-4 rounded-[var(--radius)] border border-line bg-panel p-4">
+                <img src={`/photos/${c.photo}`} alt={c.name} className="size-16 rounded-[var(--radius)] object-cover" loading="lazy" />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-base font-semibold">{c.name}</h3>
+                  <p className="mono mt-1 truncate text-muted">{c.meta}</p>
+                  <p className="mt-1 text-sm font-semibold text-accent">{c.rate}</p>
+                </div>
+              </article>
+            ))}
           </div>
+        </section>
 
-          {loading ? (
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-busy="true">
-              {[0, 1, 2, 3, 4, 5].map((i) => <div key={i} className="h-64 animate-pulse rounded-2xl bg-surface" />)}
+        <section className="border-y border-line bg-panel py-12">
+          <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-5 lg:grid-cols-4">
+            {stats.map((s) => (
+              <div key={s.label}>
+                <p className="text-2xl font-extrabold text-accent sm:text-3xl">{s.value}</p>
+                <p className="mt-1 text-xs leading-snug text-muted">{s.label}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mono mx-auto max-w-6xl px-5 pt-4 text-muted">{t('stats.note')}</p>
+        </section>
+
+        <section className="mx-auto max-w-6xl px-5 py-16">
+          <div className="grid gap-10 lg:grid-cols-[1fr_1fr]">
+            <div>
+              <p className="mono text-accent">{t('problem.eyebrow')}</p>
+              <h2 className="mt-3 text-3xl sm:text-4xl">{t('problem.title')}</h2>
+              <p className="mt-3 leading-relaxed text-muted">{t('problem.text')}</p>
             </div>
-          ) : filtered.length === 0 ? (
-            <div className="mt-8 rounded-2xl border border-line bg-surface p-8 text-center">
-              <p className="title-1">{t('search.noResults')}</p>
-              <p className="body-3 mt-2 text-neutral-600">{t('search.noResultsHint')}</p>
-              <button type="button" onClick={() => { setQuery(''); setCat('all'); setShowSaved(false) }} className="button-sm motion-hover mt-4 rounded-xl bg-ink px-3 py-2 text-white">{t('search.clear')}</button>
-            </div>
-          ) : (
-            <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.map((c) => (
-                <CreatorCard key={c.id} c={c} saved={savedIds.includes(c.id)} onToggleSave={() => toggleSave(c.id)} onOpen={() => setSelected(c)} />
+            <div className="space-y-3">
+              {problems.map((p) => (
+                <div key={p.title} className="border-s-4 border-accent bg-panel p-5">
+                  <h3 className="text-base font-semibold">{p.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{p.text}</p>
+                </div>
               ))}
             </div>
-          )}
+          </div>
         </section>
 
-        <section id="how" className="bg-surface py-16">
-          <div className="mx-auto max-w-6xl px-4">
-            <h2 className="heading-3 text-center">{t('how.title')}</h2>
-            <div className="mt-8 grid gap-4 md:grid-cols-3">
-              {(['s1', 's2', 's3'] as const).map((s, i) => (
-                <article key={s} className="rounded-2xl border border-line bg-white p-6">
-                  <p className="heading-5 text-accent">{i + 1}</p>
-                  <h3 className="title-1 mt-4">{t(`how.${s}t`)}</h3>
-                  <p className="body-3 mt-2 text-neutral-600">{t(`how.${s}d`)}</p>
+        <section id="features" className="border-y border-line bg-panel py-16">
+          <div className="mx-auto max-w-6xl px-5">
+            <p className="mono text-accent">{t('features.eyebrow')}</p>
+            <h2 className="mt-3 max-w-xl text-3xl sm:text-4xl">{t('features.title')}</h2>
+            <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {features.map((f) => (
+                <article key={f.title} className="rounded-[var(--radius)] border border-line bg-paper p-5">
+                  <h3 className="text-base font-semibold">{f.title}</h3>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">{f.text}</p>
                 </article>
               ))}
             </div>
           </div>
         </section>
 
-        <section id="campaigns" className="mx-auto max-w-6xl px-4 py-16">
-          <h2 className="heading-3 text-center">{t('campaigns.title')}</h2>
-          <div className="mt-8 grid gap-4 md:grid-cols-3">
-            {(['c1', 'c2', 'c3'] as const).map((c) => (
-              <article key={c} className="rounded-2xl bg-ink p-6 text-white">
-                <h3 className="title-1">{t(`campaigns.${c}t`)}</h3>
-                <p className="body-3 mt-2 text-neutral-300">{t(`campaigns.${c}d`)}</p>
-              </article>
+        <section id="how" className="mx-auto max-w-6xl px-5 py-16">
+          <p className="mono text-accent">{t('steps.eyebrow')}</p>
+          <h2 className="mt-3 max-w-xl text-3xl sm:text-4xl">{t('steps.title')}</h2>
+          <ol className="mt-9 grid gap-4 md:grid-cols-3">
+            {steps.map((s, i) => (
+              <li key={s.title} className="rounded-[var(--radius)] border border-line bg-panel p-5">
+                <span className="mono text-accent">0{i + 1}</span>
+                <h3 className="mt-2 text-base font-semibold">{s.title}</h3>
+                <p className="mt-1 text-sm leading-relaxed text-muted">{s.text}</p>
+              </li>
             ))}
-          </div>
+          </ol>
         </section>
 
-        <section id="faq" className="mx-auto max-w-3xl px-4 pb-16">
-          <h2 className="heading-3 text-center">{t('faq.title')}</h2>
-          <div className="mt-8 flex flex-col gap-4">
-            {(['q1', 'q2', 'q3'] as const).map((q, i) => (
-              <details key={q} className="rounded-2xl border border-line p-4">
-                <summary className="title-3 cursor-pointer">{t(`faq.${q}`)}</summary>
-                <p className="body-3 mt-2 text-neutral-600">{t(`faq.a${i + 1}`)}</p>
-              </details>
-            ))}
+        <section className="border-y border-line bg-panel py-16">
+          <div className="mx-auto max-w-6xl px-5">
+            <p className="mono text-accent">{t('social.eyebrow')}</p>
+            <h2 className="mt-3 max-w-xl text-3xl sm:text-4xl">{t('social.title')}</h2>
+            <div className="mt-9 grid gap-4 md:grid-cols-3">
+              {quotes.map((q) => (
+                <figure key={q.name} className="rounded-[var(--radius)] border border-line bg-paper p-5">
+                  <blockquote className="text-sm leading-relaxed">“{q.quote}”</blockquote>
+                  <figcaption className="mt-4 flex items-center gap-3 border-t border-line pt-4">
+                    <img src={`/photos/${q.avatar}`} alt="" className="size-9 rounded-full object-cover" loading="lazy" />
+                    <div>
+                      <p className="text-sm font-semibold">{q.name}</p>
+                      <p className="mono text-muted">{q.role}</p>
+                    </div>
+                  </figcaption>
+                </figure>
+              ))}
+            </div>
           </div>
         </section>
+        <Pricing t={t} list={list} />
+        <Faq t={t} list={list} />
+        <FinalCta t={t} list={list} lead={lead} photo="cta-creator.jpg" />
       </main>
-
-      <footer className="border-t border-line py-8">
-        <div className="mx-auto flex max-w-6xl flex-col items-center gap-4 px-4 text-center sm:flex-row sm:justify-between">
-          <p className="caption-2 text-neutral-500">{t('footer.note')}</p>
-          <div className="flex gap-4">
-            <a href="#" className="caption-2 flex items-center gap-1"><EnvelopeSimple size={14} /> {t('footer.privacy')}</a>
-            <a href="#" className="caption-2">{t('footer.terms')}</a>
-          </div>
-        </div>
-      </footer>
-
-      {selected && <DetailModal c={selected} onClose={() => setSelected(null)} saved={savedIds.includes(selected.id)} onToggleSave={() => toggleSave(selected.id)} />}
+      <SiteFooter t={t} list={list} brand="Reel" onLegal={setLegal} />
+      <LegalDialog t={t} list={list} legal={legal} onClose={() => setLegal('')} />
+      {cookieOpen && <CookieBar t={t} list={list} onClose={closeCookie} />}
     </div>
   )
-}
-
-export default function App() {
-  return <LangProvider storageKey="creatorlink-lang"><AppInner /></LangProvider>
 }
